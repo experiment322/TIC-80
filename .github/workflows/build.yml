@@ -1128,6 +1128,18 @@ jobs:
           RELEASE_STORE_PASSWORD: ${{ secrets.RELEASE_STORE_PASSWORD }}
           RELEASE_KEY_PASSWORD: ${{ secrets.RELEASE_KEY_PASSWORD }}
 
+      - name: Check NDK and flags (temporary)
+        run: |
+          cd build/android
+          files=$(find . -name compile_commands.json)
+          test -n "$files" || { echo "no compile_commands.json found"; exit 1; }
+          for f in $files; do
+            echo "== $f"
+            grep -o -e 'ndk/[^/ ]*' -e 'android-ndk-[^/ ]*' "$f" | sort -u
+            echo "compile entries: $(grep -c '"file"' "$f")"
+            grep -o -e ' -O[0-9sz] ' "$f" | sort | uniq -c
+          done
+
       - name: Check what the APK carries
         run: |
           cd build/android
