@@ -667,15 +667,26 @@ static void calcTextureRect(SDL_Rect* rect)
         w = Width * h / Height;
     }
 
-    *rect = (SDL_Rect){
-        (sw - w) / 2,
+    s32 x = (sw - w) / 2;
+    s32 y = (sh - h) / 2;
+
 #if defined(TOUCH_INPUT_SUPPORT)
-        // snap the screen up to get a place for the software keyboard
-        sw > sh ? (sh - h) / 2 : 0,
-#else
-        (sh - h) / 2,
+    if(sw < sh)
+    {
+        // center between the top edge and the d-pad (see updateGamepadParts())
+        s32 tile = sw / 2 / 3;
+        s32 padTop = (sh * 2 - 3 * tile) / 3;
+        y = (padTop - h) / 2;
+
+        // don't push the picture into the built-in keyboard, if it fits at all
+        s32 spare = sh - KBD_ROWS * sw / KBD_COLS - h;
+        if(spare >= 0) y = SDL_min(y, spare);
+
+        y = SDL_max(y, 0);
+    }
 #endif
-        w, h};
+
+    *rect = (SDL_Rect){x, y, w, h};
 }
 
 static void processMouse()
@@ -1178,8 +1189,22 @@ static const s32 KeyboardCodes[tic_keys_count] =
 #include "keycodes.inl"
 };
 
-static void handleKeydown(SDL_Keycode keycode, bool down, bool* state, bool* pressed)
+static void handleKeydown(SDL_Keycode keycode, SDL_Keymod mod, bool down, bool* state, bool* pressed)
 {
+    // remember modifiers held when this key went down,
+    // even if they're released before the frame is processed
+    if(down && pressed)
+    {
+        if(mod & KMOD_SHIFT)
+            pressed[tic_key_shift] = true;
+
+        // RALT can arrive with CTRL; processKeyboard() ignores that CTRL
+        if((mod & (KMOD_CTRL | KMOD_GUI)) && !(mod & KMOD_RALT))
+            pressed[tic_key_ctrl] = true;
+
+        if(mod & KMOD_LALT)
+            pressed[tic_key_alt] = true;
+    }
     for(tic_key i = 0; i < COUNT_OF(KeyboardCodes); i++)
     {
         if(KeyboardCodes[i] == keycode)
@@ -1389,13 +1414,13 @@ static void pollEvents()
 
 #if defined(TOUCH_INPUT_SUPPORT)
                 platform.keyboard.touch.useText = false;
-                handleKeydown(event.key.keysym.sym, true, platform.keyboard.touch.state, NULL);
+                handleKeydown(event.key.keysym.sym, event.key.keysym.mod, true, platform.keyboard.touch.state, NULL);
 #endif
 
-                handleKeydown(event.key.keysym.sym, true, platform.keyboard.state, platform.keyboard.pressed);
+                handleKeydown(event.key.keysym.sym, event.key.keysym.mod, true, platform.keyboard.state, platform.keyboard.pressed);
                 break;
             case SDL_KEYUP:
-                handleKeydown(event.key.keysym.sym, false, platform.keyboard.state, platform.keyboard.pressed);
+                handleKeydown(event.key.keysym.sym, event.key.keysym.mod, false, platform.keyboard.state, platform.keyboard.pressed);
                 break;
             case SDL_KEYMAPCHANGED:
                 studio_keymapchanged(platform.studio, detect_keyboard_layout());
