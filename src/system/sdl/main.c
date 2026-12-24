@@ -667,15 +667,26 @@ static void calcTextureRect(SDL_Rect* rect)
         w = Width * h / Height;
     }
 
-    *rect = (SDL_Rect){
-        (sw - w) / 2,
+    s32 x = (sw - w) / 2;
+    s32 y = (sh - h) / 2;
+
 #if defined(TOUCH_INPUT_SUPPORT)
-        // snap the screen up to get a place for the software keyboard
-        sw > sh ? (sh - h) / 2 : 0,
-#else
-        (sh - h) / 2,
+    if(sw < sh)
+    {
+        // center between the top edge and the d-pad (see updateGamepadParts())
+        s32 tile = sw / 2 / 3;
+        s32 padTop = (sh * 2 - 3 * tile) / 3;
+        y = (padTop - h) / 2;
+
+        // don't push the picture into the built-in keyboard, if it fits at all
+        s32 spare = sh - KBD_ROWS * sw / KBD_COLS - h;
+        if(spare >= 0) y = SDL_min(y, spare);
+
+        y = SDL_max(y, 0);
+    }
 #endif
-        w, h};
+
+    *rect = (SDL_Rect){x, y, w, h};
 }
 
 static void processMouse()
